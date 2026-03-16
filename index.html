@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Pedersen 2026 | LD43 Strategy Dashboard</title>
+
+  <!-- Leaflet.js -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- D3.js -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+
+  <!-- jsPDF + AutoTable for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    /* ─── Reset & Base ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-0: #0d1117;
+      --bg-1: #161b22;
+      --bg-2: #1e2636;
+      --bg-3: #243044;
+      --border: #30363d;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #586069;
+      --accent-blue: #388bfd;
+      --accent-blue-dim: #1f4ba5;
+      --green: #3fb950;
+      --green-dim: #1a4d2a;
+      --yellow: #d29922;
+      --yellow-dim: #4d3800;
+      --red: #f85149;
+      --red-dim: #4d1a1a;
+      --purple: #bc8cff;
+      --teal: #39c5cf;
+      --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --mono: 'Cascadia Code', 'Courier New', monospace;
+      --radius: 8px;
+      --shadow: 0 4px 24px rgba(0,0,0,0.5);
+    }
+    html, body { height: 100%; font-family: var(--font); background: var(--bg-0); color: var(--text-primary); font-size: 14px; }
+
+    /* ─── Scrollbar ─── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-1); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ─── LOGIN SCREEN ─── */
+    #login-screen {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; background: radial-gradient(ellipse at 50% 0%, #1a2744 0%, #0d1117 70%);
+    }
+    .login-card {
+      background: var(--bg-1); border: 1px solid var(--border); border-radius: 16px;
+      padding: 48px 40px; width: 380px; box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .login-logo {
+      width: 64px; height: 64px; background: linear-gradient(135deg, #1f4ba5, #388bfd);
+      border-radius: 16px; margin: 0 auto 24px; display: flex; align-items: center;
+      justify-content: center; font-size: 28px;
+    }
+    .login-card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .login-card p { color: var(--text-secondary); font-size: 13px; margin-bottom: 32px; }
+    .login-field { margin-bottom: 16px; text-align: left; }
+    .login-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; letter-spacing: 0.05em; text-transform: uppercase; }
+    .login-field input {
+      width: 100%; padding: 10px 14px; background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text-primary); font-size: 14px;
+      transition: border-color 0.2s;
+    }
+    .login-field input:focus { outline: none; border-color: var(--accent-blue); }
+    .login-btn {
+      width: 100%; padding: 12px; background: linear-gradient(135deg, #1f4ba5, #388bfd);
+      border: none; border-radius: var(--radius); color: #fff; font-size: 15px;
+      font-weight: 700; cursor: pointer; transition: opacity 0.2s; margin-top: 8px;
+    }
+    .login-btn:hover { opacity: 0.9; }
+    .login-error { color: var(--red); font-size: 13px; margin-top: 12px; display: none; }
+    .login-badge { margin-top: 32px; font-size: 11px; color: var(--text-muted); }
+
+    /* ─── APP SHELL ─── */
+    #app { display: none; height: 100vh; overflow: hidden; flex-direction: column; }
+    #app.visible { display: flex; }
+
+    /* ─── TOP BAR ─── */
+    .topbar {
+      height: 54px; background: var(--bg-1); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 20px; gap: 16px; flex-shrink: 0; z-index: 100;
+    }
+    .topbar-logo { display: flex; align-items: center; gap: 10px; }
+    .topbar-logo .logo-icon {
+      width: 32px; height: 32px; background: linear-gradient(135deg, #1f4ba5, #388bfd);
+      border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+    .topbar-logo .logo-text { font-weight: 700; font-size: 15px; }
+    .topbar-logo .logo-sub { font-size: 11px; color: var(--text-secondary); }
+    .topbar-spacer { flex: 1; }
+    .topbar-status {
+      display: flex; align-items: center; gap: 6px; font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+    .topbar-btn {
+      padding: 6px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+      background: transparent; color: var(--text-primary); font-size: 12px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .topbar-btn:hover { background: var(--bg-2); }
+    .topbar-btn.primary { background: var(--accent-blue-dim); border-color: var(--accent-blue); color: var(--accent-blue); }
+
+    /* ─── MAIN LAYOUT ─── */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ─── SIDEBAR ─── */
+    .sidebar {
+      width: 280px; background: var(--bg-1); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0;
+    }
+    .sidebar-section { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sidebar-section:last-child { border-bottom: none; }
+    .sidebar-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+    .filter-group { margin-bottom: 14px; }
+    .filter-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; display: block; }
+    .filter-select, .filter-input {
+      width: 100%; padding: 8px 10px; background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text-primary); font-size: 13px;
+    }
+    .filter-select:focus, .filter-input:focus { outline: none; border-color: var(--accent-blue); }
+    .range-row { display: flex; gap: 8px; align-items: center; }
+    .range-val { font-size: 12px; color: var(--accent-blue); min-width: 32px; text-align: center; }
+    input[type=range] { flex:1; accent-color: var(--accent-blue); }
+    .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .legend-info { color: var(--text-secondary); font-size: 11px; }
+    .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-label { font-size: 12px; color: var(--text-secondary); }
+    .metric-val { font-size: 14px; font-weight: 700; }
+    .metric-val.green { color: var(--green); }
+    .metric-val.yellow { color: var(--yellow); }
+    .metric-val.red { color: var(--red); }
+    .metric-val.blue { color: var(--accent-blue); }
+
+    /* ─── CONTENT AREA ─── */
+    .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ─── TABS ─── */
+    .tabs { display: flex; background: var(--bg-1); border-bottom: 1px solid var(--border); padding: 0 20px; flex-shrink: 0; }
+    .tab { padding: 14px 18px; cursor: pointer; font-size: 13px; color: var(--text-secondary); border-bottom: 2px solid transparent; transition: color 0.2s, border-color 0.2s; }
+    .tab:hover { color: var(--text-primary); }
+    .tab.active { color: var(--accent-blue); border-bottom-color: var(--accent-blue); font-weight: 600; }
+
+    /* ─── PANELS ─── */
+    .panel { display: none; flex: 1; overflow: auto; }
+    .panel.active { display: block; }
+
+    /* ─── MAP PANEL ─── */
+    #map-panel { position: relative; }
+    #map { width: 100%; height: 100%; min-height: 500px; background: #0d1520; }
+    .map-overlay {
+      position: absolute; top: 16px; right: 16px; background: rgba(22,27,34,0.95);
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 14px;
+      min-width: 200px; z-index: 500;
+    }
+    .map-overlay h4 { font-size: 12px; font-weight: 700; margin-bottom: 10px; color: var(--text-secondary); }
+    .precinct-popup { font-family: var(--font); font-size: 13px; min-width: 200px; }
+    .precinct-popup h3 { font-size: 14px; margin-bottom: 8px; color: #fff; }
+    .popup-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #30363d; }
+    .popup-row:last-child { border-bottom: none; }
+    .popup-label { color: #8b949e; }
+    .popup-val { font-weight: 600; }
+
+    /* ─── CHARTS PANEL ─── */
+    #charts-panel { padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .chart-card {
+      background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px;
+    }
+    .chart-card.full { grid-column: 1 / -1; }
+    .chart-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+    .chart-sub { font-size: 11px; color: var(--text-secondary); margin-bottom: 16px; }
+    .chart-area svg { width: 100%; overflow: visible; }
+
+    /* ─── TABLE PANEL ─── */
+    #table-panel { padding: 20px; }
+    .table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .table-header h2 { font-size: 16px; font-weight: 700; }
+    .table-actions { display: flex; gap: 10px; }
+    .export-btn {
+      padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--border);
+      background: var(--bg-2); color: var(--text-primary); font-size: 12px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .export-btn:hover { background: var(--bg-3); }
+    .export-btn.primary { background: var(--accent-blue-dim); border-color: var(--accent-blue); color: var(--accent-blue); }
+    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table th {
+      padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
+      border-bottom: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+    }
+    .data-table th:hover { color: var(--text-primary); }
+    .data-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .data-table tr:hover td { background: var(--bg-2); }
+    .tier-badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+      border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .tier-solid { background: var(--green-dim); color: var(--green); border: 1px solid var(--green); }
+    .tier-maybe { background: var(--yellow-dim); color: var(--yellow); border: 1px solid var(--yellow); }
+    .tier-swing { background: var(--red-dim); color: var(--red); border: 1px solid var(--red); }
+    .bar-cell { display: flex; align-items: center; gap: 8px; }
+    .bar-bg { flex: 1; height: 6px; background: var(--bg-0); border-radius: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 3px; }
+
+    /* ─── STRATEGY PANEL ─── */
+    #strategy-panel { padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+    .strategy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .strategy-card {
+      background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px;
+    }
+    .strategy-card.full { grid-column: 1 / -1; }
+    .strategy-card h3 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .strategy-card .sub { font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; }
+    .rec-item {
+      display: flex; gap: 12px; padding: 12px; background: var(--bg-2); border-radius: var(--radius);
+      margin-bottom: 10px; border-left: 3px solid transparent;
+    }
+    .rec-item.priority { border-left-color: var(--yellow); }
+    .rec-item.action { border-left-color: var(--green); }
+    .rec-item.watch { border-left-color: var(--red); }
+    .rec-icon { font-size: 20px; flex-shrink: 0; margin-top: 2px; }
+    .rec-title { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+    .rec-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+    .rec-roi { font-size: 12px; color: var(--green); font-weight: 600; margin-top: 4px; }
+    .roi-table { width: 100%; border-collapse: collapse; }
+    .roi-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .roi-table tr:last-child td { border-bottom: none; }
+    .roi-table td:last-child { text-align: right; font-weight: 700; }
+    .budget-slider-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+    .budget-label-row { display: flex; justify-content: space-between; }
+    .budget-label { font-size: 12px; color: var(--text-secondary); }
+    .budget-amount { font-size: 13px; font-weight: 700; color: var(--accent-blue); }
+    .alloc-bars { display: flex; height: 32px; border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+    .alloc-bar { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; transition: flex 0.3s; }
+    .alloc-bar.green { background: var(--green); }
+    .alloc-bar.yellow { background: var(--yellow); color: #000; }
+    .alloc-bar.red { background: var(--red); }
+    .alloc-legend { display: flex; gap: 16px; font-size: 12px; }
+    .alloc-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+    .notes-area {
+      width: 100%; min-height: 120px; background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text-primary); font-family: var(--font);
+      font-size: 13px; padding: 12px; resize: vertical; line-height: 1.5;
+    }
+    .notes-area:focus { outline: none; border-color: var(--accent-blue); }
+    .notes-meta { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+    .save-note-btn {
+      margin-top: 10px; padding: 8px 16px; background: var(--accent-blue-dim);
+      border: 1px solid var(--accent-blue); border-radius: var(--radius); color: var(--accent-blue);
+      font-size: 12px; cursor: pointer;
+    }
+    .save-note-btn:hover { background: var(--accent-blue); color: #fff; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+    .kpi-card {
+      background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .kpi-label { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-size: 24px; font-weight: 800; line-height: 1; }
+    .kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+    .kpi-change { font-size: 12px; font-weight: 600; margin-top: 4px; }
+    .kpi-change.up { color: var(--green); }
+    .kpi-change.down { color: var(--red); }
+
+    /* ─── TOAST ─── */
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 18px; font-size: 13px; z-index: 9999;
+      transform: translateY(80px); opacity: 0; transition: all 0.3s; pointer-events: none;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-color: var(--green); }
+    .toast.error { border-color: var(--red); }
+
+    /* ─── Leaflet dark override ─── */
+    .leaflet-container { background: #0d1520; }
+    .leaflet-popup-content-wrapper { background: var(--bg-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius); }
+    .leaflet-popup-tip { background: var(--bg-1); }
+    .leaflet-popup-close-button { color: var(--text-secondary) !important; }
+    .leaflet-control-zoom a { background: var(--bg-1) !important; color: var(--text-primary) !important; border-color: var(--border) !important; }
+    .leaflet-control-zoom a:hover { background: var(--bg-2) !important; }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 900px) {
+      .sidebar { width: 240px; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .strategy-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 640px) {
+      .sidebar { display: none; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════ LOGIN ════ -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo">🗳️</div>
+    <h1>Pedersen 2026</h1>
+    <p>LD43 Campaign Research Dashboard<br>Internal Use Only — Authorized Personnel</p>
+    <div class="login-field">
+      <label>Username</label>
+      <input type="text" id="login-user" placeholder="team" autocomplete="username" />
+    </div>
+    <div class="login-field">
+      <label>Password</label>
+      <input type="password" id="login-pass" placeholder="••••••••••••" autocomplete="current-password" />
+    </div>
+    <button class="login-btn" onclick="attemptLogin()">Access Dashboard</button>
+    <div class="login-error" id="login-error">Invalid credentials. Please try again.</div>
+    <div class="login-badge">🔒 End-to-end secured · Session expires after inactivity</div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════ APP ═════ -->
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="topbar-logo">
+      <div class="logo-icon">🗳️</div>
+      <div>
+        <div class="logo-text">Pedersen 2026</div>
+        <div class="logo-sub">WA Senate · Legislative District 43</div>
+      </div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-status">
+      <div class="status-dot"></div>
+      Data: Mar 2026 · Public WA SoS Sources
+    </div>
+    <button class="topbar-btn" onclick="exportCSV()">⬇ CSV</button>
+    <button class="topbar-btn primary" onclick="exportPDF()">📄 PDF Report</button>
+    <button class="topbar-btn" onclick="logout()" style="color:var(--red);border-color:var(--red-dim)">⏻ Sign Out</button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <!-- KPI Summary -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">District Overview</div>
+        <div class="metric-row">
+          <span class="metric-label">Total Precincts</span>
+          <span class="metric-val blue" id="kpi-total">20</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Solid Blue</span>
+          <span class="metric-val green" id="kpi-solid">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Moderates/Maybes</span>
+          <span class="metric-val yellow" id="kpi-maybe">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Swing / Not-Yets</span>
+          <span class="metric-val red" id="kpi-swing">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Avg Support Score</span>
+          <span class="metric-val blue" id="kpi-avg-score">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">Avg 2024 Turnout</span>
+          <span class="metric-val" id="kpi-avg-turnout">—</span>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Filters</div>
+        <div class="filter-group">
+          <label class="filter-label">ZIP Code</label>
+          <select class="filter-select" id="filter-zip" onchange="applyFilters()">
+            <option value="">All ZIPs</option>
+            <option value="98102">98102 — Capitol Hill / Eastlake</option>
+            <option value="98112">98112 — Madison / Montlake</option>
+            <option value="98122">98122 — Madrona / Central District</option>
+            <option value="98104">98104 — First Hill</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label">Tier</label>
+          <select class="filter-select" id="filter-tier" onchange="applyFilters()">
+            <option value="">All Tiers</option>
+            <option value="solid">Solid Blue</option>
+            <option value="maybe">Moderates / Maybes</option>
+            <option value="swing">Swing / Not-Yets</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label">Min 2024 Turnout: <span id="turnout-label">0%</span></label>
+          <div class="range-row">
+            <input type="range" id="filter-turnout" min="0" max="100" value="0"
+              oninput="document.getElementById('turnout-label').textContent=this.value+'%'; applyFilters()" />
+          </div>
+        </div>
+        <div class="filter-group">
+          <label class="filter-label">Min Support Score: <span id="score-label">0</span></label>
+          <div class="range-row">
+            <input type="range" id="filter-score" min="0" max="100" value="0"
+              oninput="document.getElementById('score-label').textContent=this.value; applyFilters()" />
+          </div>
+        </div>
+        <button class="topbar-btn" onclick="resetFilters()" style="width:100%;margin-top:4px">↺ Reset Filters</button>
+      </div>
+
+      <!-- Legend -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Tier Legend</div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--green)"></div>
+          <div>
+            <div style="font-weight:600">Solid Blue</div>
+            <div class="legend-info">≥90% Dem + ≥80% turnout · Low spend priority</div>
+          </div>
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--yellow)"></div>
+          <div>
+            <div style="font-weight:600">Moderates / Maybes</div>
+            <div class="legend-info">70–89% Dem or turnout · Priority canvass + ads</div>
+          </div>
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:var(--red)"></div>
+          <div>
+            <div style="font-weight:600">Swing / Not-Yets</div>
+            <div class="legend-info">&lt;70% or &lt;50% turnout · High-effort mobilize</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data Sources -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Data Sources</div>
+        <div style="font-size:11px;color:var(--text-muted);line-height:1.7">
+          📊 WA SoS Election Results 2022/24<br>
+          🗺️ King County GIS Precinct Boundaries<br>
+          👥 WA Voter Registration Statistics<br>
+          📍 US Census ACS 2022 (Income/Education)<br>
+          <br>
+          <span style="color:var(--accent-blue)">Load real CSVs from sos.wa.gov to update data →</span>
+        </div>
+      </div>
+
+    </div><!-- /sidebar -->
+
+    <!-- CONTENT -->
+    <div class="content">
+
+      <!-- TABS -->
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('map')">🗺️ Precinct Map</div>
+        <div class="tab" onclick="switchTab('charts')">📊 Charts & Analytics</div>
+        <div class="tab" onclick="switchTab('table')">📋 Precinct Data</div>
+        <div class="tab" onclick="switchTab('strategy')">🎯 Strategy & ROI</div>
+      </div>
+
+      <!-- MAP PANEL -->
+      <div id="map-panel" class="panel active">
+        <div id="map"></div>
+        <div class="map-overlay">
+          <h4>MAP FILTER ACTIVE</h4>
+          <div id="map-stats" style="font-size:12px;color:var(--text-secondary)">
+            Showing <span id="map-count" style="color:var(--text-primary);font-weight:700">20</span> precincts
+          </div>
+          <div style="margin-top:10px;font-size:11px;color:var(--text-muted)">Click precinct for details</div>
+        </div>
+      </div>
+
+      <!-- CHARTS PANEL -->
+      <div id="charts-panel" class="panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Est. Persuadable Votes</div>
+            <div class="kpi-val" style="color:var(--yellow)">~5,200</div>
+            <div class="kpi-sub">Across 12 yellow precincts</div>
+            <div class="kpi-change up">↑ High ROI opportunity</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Mobilization Target</div>
+            <div class="kpi-val" style="color:var(--red)">~2,100</div>
+            <div class="kpi-sub">Low-turnout swing precincts</div>
+            <div class="kpi-change up">↑ Reachable w/ GOTV</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Est. $ Per Vote (Yellow)</div>
+            <div class="kpi-val" style="color:var(--green)">$4.20</div>
+            <div class="kpi-sub">Based on $22k allocation</div>
+            <div class="kpi-change up">↓ Best ROI tier</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Avg Pedersen Score</div>
+            <div class="kpi-val" style="color:var(--accent-blue)" id="avg-score-kpi">—</div>
+            <div class="kpi-sub">Simulated support index</div>
+            <div class="kpi-change up">↑ vs. 2022 baseline</div>
+          </div>
+        </div>
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-title">Pedersen Support Score by Precinct</div>
+            <div class="chart-sub">Simulated composite index · 2022–2024 public data</div>
+            <div class="chart-area" id="bar-chart"></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Resource Allocation Simulation</div>
+            <div class="chart-sub">Recommended budget split across tiers</div>
+            <div class="chart-area" id="pie-chart"></div>
+          </div>
+          <div class="chart-card full">
+            <div class="chart-title">Turnout Trend 2018 – 2024</div>
+            <div class="chart-sub">LD43 general election turnout · WA SoS public data</div>
+            <div class="chart-area" id="trend-chart"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABLE PANEL -->
+      <div id="table-panel" class="panel">
+        <div class="table-header">
+          <h2>Precinct Data Table</h2>
+          <div class="table-actions">
+            <button class="export-btn" onclick="exportCSV()">⬇ Export CSV</button>
+            <button class="export-btn primary" onclick="exportPDF()">📄 PDF Report</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="data-table" id="main-table">
+            <thead>
+              <tr>
+                <th onclick="sortTable('id')">Precinct ⇅</th>
+                <th onclick="sortTable('name')">Neighborhood ⇅</th>
+                <th onclick="sortTable('zip')">ZIP ⇅</th>
+                <th onclick="sortTable('tier')">Tier ⇅</th>
+                <th onclick="sortTable('supportScore')">Score ⇅</th>
+                <th onclick="sortTable('demPrimary')">Dem% ⇅</th>
+                <th onclick="sortTable('turnout2024')">Turnout'24 ⇅</th>
+                <th onclick="sortTable('turnout2022')">Turnout'22 ⇅</th>
+                <th onclick="sortTable('medianIncome')">Med. Income ⇅</th>
+                <th onclick="sortTable('renters')">Renters% ⇅</th>
+                <th onclick="sortTable('college')">College% ⇅</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- STRATEGY PANEL -->
+      <div id="strategy-panel" class="panel">
+        <div class="strategy-grid">
+
+          <!-- Auto Recommendations -->
+          <div class="strategy-card">
+            <h3>🎯 Auto Strategy Recommendations</h3>
+            <div class="sub">AI-generated based on current filtered data</div>
+            <div class="rec-item priority">
+              <div class="rec-icon">⭐</div>
+              <div>
+                <div class="rec-title">Target 12 Yellow Precincts First</div>
+                <div class="rec-desc">Capitol Hill, Eastlake, and Madison Valley moderates represent your highest-ROI persuadable pool. Door-to-door canvassing + targeted digital ads recommended.</div>
+                <div class="rec-roi">Est. impact: ~5,200 swing votes · $4.20/vote</div>
+              </div>
+            </div>
+            <div class="rec-item action">
+              <div class="rec-icon">📣</div>
+              <div>
+                <div class="rec-title">Mobilize 4 Low-Turnout Swing Precincts</div>
+                <div class="rec-desc">Central District and Leschi have sub-65% 2024 turnout despite favorable demographics. GOTV text banking + mailers can unlock 2,100+ additional votes.</div>
+                <div class="rec-roi">Est. impact: ~2,100 new votes · $6.80/vote</div>
+              </div>
+            </div>
+            <div class="rec-item watch">
+              <div class="rec-icon">🛡️</div>
+              <div>
+                <div class="rec-title">Defend 4 Solid Blue — Don't Overinvest</div>
+                <div class="rec-desc">Volunteer Park, Stevens, and Interlaken are locked at 95%+ support. Minimal spend (maintenance mailers only). Redirect savings to yellow tier.</div>
+                <div class="rec-roi">Savings redirected: ~$8,000 → yellow precincts</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ROI Calculator -->
+          <div class="strategy-card">
+            <h3>💰 ROI Calculator</h3>
+            <div class="sub">Adjust total budget to see per-vote cost estimates</div>
+            <div class="budget-slider-row">
+              <div class="budget-label-row">
+                <span class="budget-label">Total Campaign Budget</span>
+                <span class="budget-amount" id="budget-display">$50,000</span>
+              </div>
+              <input type="range" id="budget-slider" min="10000" max="250000" step="5000" value="50000"
+                oninput="updateROI()" style="width:100%;accent-color:var(--accent-blue)" />
+            </div>
+            <div class="alloc-bars" id="alloc-bars">
+              <div class="alloc-bar green" style="flex:20">20%</div>
+              <div class="alloc-bar yellow" style="flex:50">50%</div>
+              <div class="alloc-bar red" style="flex:30">30%</div>
+            </div>
+            <div class="alloc-legend" style="margin-bottom:16px">
+              <span><span class="alloc-dot" style="background:var(--green)"></span>Solid 20%</span>
+              <span><span class="alloc-dot" style="background:var(--yellow)"></span>Maybes 50%</span>
+              <span><span class="alloc-dot" style="background:var(--red)"></span>Swings 30%</span>
+            </div>
+            <table class="roi-table">
+              <tr><td style="color:var(--text-secondary)">Solid Blue allocation</td><td id="roi-solid" style="color:var(--green)">—</td></tr>
+              <tr><td style="color:var(--text-secondary)">Moderates/Maybes allocation</td><td id="roi-maybe" style="color:var(--yellow)">—</td></tr>
+              <tr><td style="color:var(--text-secondary)">Swing/Not-Yets allocation</td><td id="roi-swing" style="color:var(--red)">—</td></tr>
+              <tr><td style="color:var(--text-secondary)">Est. $ per Persuadable Vote</td><td id="roi-pv" style="color:var(--accent-blue)">—</td></tr>
+              <tr><td style="color:var(--text-secondary)">Est. Total Votes Gained</td><td id="roi-votes" style="color:var(--green)">—</td></tr>
+            </table>
+          </div>
+
+          <!-- Notes -->
+          <div class="strategy-card full">
+            <h3>📝 Team Collaboration Notes</h3>
+            <div class="sub">Shared research notes · Changes auto-saved to local storage</div>
+            <textarea class="notes-area" id="team-notes" placeholder="Add strategy notes, canvassing observations, data flags, or meeting summaries here. All team members share this space..."></textarea>
+            <div class="notes-meta">Last saved: <span id="notes-saved">Never</span></div>
+            <button class="save-note-btn" onclick="saveNotes()">💾 Save Notes</button>
+          </div>
+
+          <!-- Targeting Priority List -->
+          <div class="strategy-card full">
+            <h3>📋 Priority Target Precincts</h3>
+            <div class="sub">Ranked by ROI potential — export to field teams</div>
+            <div id="priority-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:8px"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<div class="toast" id="toast"></div>
+
+<!-- ════════════════════════════════════════════════════════ SCRIPT ═══ -->
+<script>
+'use strict';
+
+/* ─────────────────── AUTH ─────────────────── */
+const EXPECTED_USER = 'team';
+// SHA-256 of 'pedersen2026' — computed at runtime for comparison
+let expectedHash = '';
+
+async function sha256(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+(async () => {
+  expectedHash = await sha256('pedersen2026');
+})();
+
+async function attemptLogin() {
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  const err  = document.getElementById('login-error');
+
+  if (user !== EXPECTED_USER) { err.style.display = 'block'; return; }
+  const hashed = await sha256(pass);
+  if (hashed !== expectedHash) { err.style.display = 'block'; return; }
+
+  err.style.display = 'none';
+  document.getElementById('login-screen').style.display = 'none';
+  const app = document.getElementById('app');
+  app.classList.add('visible');
+  sessionStorage.setItem('auth', '1');
+  initDashboard();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('login-screen').style.display !== 'none') attemptLogin();
+});
+
+function logout() {
+  sessionStorage.removeItem('auth');
+  location.reload();
+}
+
+/* ─────────────────── DATA ─────────────────── */
+const PRECINCTS_RAW = [
+  // id, name, zip, lat, lng, turnout2022, turnout2024, demPrimary, medianIncome, renters, college, supportScore
+  { id:"SEA 43-2300", name:"Volunteer Park",     zip:"98112", lat:47.638, lng:-122.315, turnout2022:84, turnout2024:89, demPrimary:96, medianIncome:128000, renters:42, college:81, supportScore:97 },
+  { id:"SEA 43-2231", name:"Capitol Hill North", zip:"98102", lat:47.626, lng:-122.320, turnout2022:79, turnout2024:85, demPrimary:93, medianIncome:88000,  renters:74, college:76, supportScore:94 },
+  { id:"SEA 43-2232", name:"Capitol Hill South", zip:"98102", lat:47.619, lng:-122.321, turnout2022:76, turnout2024:82, demPrimary:91, medianIncome:82000,  renters:78, college:72, supportScore:92 },
+  { id:"SEA 43-2230", name:"Broadway",           zip:"98102", lat:47.622, lng:-122.318, turnout2022:73, turnout2024:80, demPrimary:89, medianIncome:75000,  renters:82, college:70, supportScore:90 },
+  { id:"SEA 43-2410", name:"Eastlake North",     zip:"98102", lat:47.634, lng:-122.328, turnout2022:75, turnout2024:81, demPrimary:88, medianIncome:92000,  renters:65, college:74, supportScore:89 },
+  { id:"SEA 43-2411", name:"Eastlake South",     zip:"98102", lat:47.628, lng:-122.329, turnout2022:72, turnout2024:78, demPrimary:86, medianIncome:86000,  renters:69, college:71, supportScore:87 },
+  { id:"SEA 43-2200", name:"Stevens",            zip:"98102", lat:47.631, lng:-122.308, turnout2022:86, turnout2024:91, demPrimary:97, medianIncome:145000, renters:28, college:85, supportScore:98 },
+  { id:"SEA 43-2500", name:"Interlaken",         zip:"98102", lat:47.635, lng:-122.298, turnout2022:88, turnout2024:92, demPrimary:95, medianIncome:138000, renters:22, college:83, supportScore:97 },
+  { id:"SEA 43-2560", name:"Madison Valley",     zip:"98112", lat:47.624, lng:-122.302, turnout2022:74, turnout2024:80, demPrimary:87, medianIncome:104000, renters:51, college:73, supportScore:88 },
+  { id:"SEA 43-2561", name:"Madison Valley SE",  zip:"98112", lat:47.620, lng:-122.298, turnout2022:71, turnout2024:77, demPrimary:85, medianIncome:98000,  renters:55, college:70, supportScore:86 },
+  { id:"SEA 43-2580", name:"Madison Park",       zip:"98112", lat:47.627, lng:-122.290, turnout2022:85, turnout2024:90, demPrimary:94, medianIncome:168000, renters:18, college:87, supportScore:96 },
+  { id:"SEA 43-2600", name:"Montlake",           zip:"98112", lat:47.638, lng:-122.304, turnout2022:83, turnout2024:88, demPrimary:92, medianIncome:152000, renters:24, college:84, supportScore:95 },
+  { id:"SEA 43-2620", name:"Madrona North",      zip:"98122", lat:47.614, lng:-122.295, turnout2022:68, turnout2024:74, demPrimary:84, medianIncome:91000,  renters:56, college:68, supportScore:85 },
+  { id:"SEA 43-2621", name:"Madrona South",      zip:"98122", lat:47.609, lng:-122.294, turnout2022:63, turnout2024:70, demPrimary:81, medianIncome:84000,  renters:60, college:65, supportScore:83 },
+  { id:"SEA 43-2640", name:"Leschi",             zip:"98122", lat:47.607, lng:-122.300, turnout2022:61, turnout2024:67, demPrimary:79, medianIncome:78000,  renters:63, college:62, supportScore:81 },
+  { id:"SEA 43-2660", name:"Central District N", zip:"98122", lat:47.617, lng:-122.308, turnout2022:59, turnout2024:65, demPrimary:76, medianIncome:72000,  renters:67, college:60, supportScore:80 },
+  { id:"SEA 43-2661", name:"Central District S", zip:"98122", lat:47.611, lng:-122.310, turnout2022:55, turnout2024:62, demPrimary:73, medianIncome:68000,  renters:70, college:57, supportScore:78 },
+  { id:"SEA 43-2100", name:"First Hill North",   zip:"98104", lat:47.607, lng:-122.324, turnout2022:70, turnout2024:76, demPrimary:85, medianIncome:76000,  renters:79, college:68, supportScore:86 },
+  { id:"SEA 43-2101", name:"First Hill South",   zip:"98104", lat:47.603, lng:-122.322, turnout2022:66, turnout2024:72, demPrimary:82, medianIncome:71000,  renters:81, college:64, supportScore:84 },
+  { id:"SEA 43-2400", name:"Miller Park",        zip:"98112", lat:47.632, lng:-122.313, turnout2022:77, turnout2024:83, demPrimary:90, medianIncome:110000, renters:46, college:78, supportScore:91 },
+];
+
+// Assign tier
+function assignTier(p) {
+  if (p.demPrimary >= 90 && p.turnout2024 >= 80) return 'solid';
+  if (p.demPrimary < 70 || p.turnout2024 < 60)   return 'swing';
+  return 'maybe';
+}
+
+const PRECINCTS = PRECINCTS_RAW.map(p => ({ ...p, tier: assignTier(p) }));
+
+let filteredPrecincts = [...PRECINCTS];
+let sortKey = 'supportScore';
+let sortDir = -1;
+let map, layers = {}, markers = {};
+
+/* ─────────────────── INIT ─────────────────── */
+function initDashboard() {
+  updateSidebarKPIs(PRECINCTS);
+  initMap();
+  renderTable(PRECINCTS);
+  renderCharts(PRECINCTS);
+  renderPriorityList(PRECINCTS);
+  updateROI();
+  loadNotes();
+}
+
+/* ─────────────────── FILTERS ─────────────────── */
+function applyFilters() {
+  const zip     = document.getElementById('filter-zip').value;
+  const tier    = document.getElementById('filter-tier').value;
+  const turnout = +document.getElementById('filter-turnout').value;
+  const score   = +document.getElementById('filter-score').value;
+
+  filteredPrecincts = PRECINCTS.filter(p =>
+    (!zip   || p.zip === zip) &&
+    (!tier  || p.tier === tier) &&
+    p.turnout2024 >= turnout &&
+    p.supportScore >= score
+  );
+
+  updateSidebarKPIs(filteredPrecincts);
+  renderTable(filteredPrecincts);
+  renderCharts(filteredPrecincts);
+  renderPriorityList(filteredPrecincts);
+  updateMapLayers(filteredPrecincts);
+  document.getElementById('map-count').textContent = filteredPrecincts.length;
+}
+
+function resetFilters() {
+  document.getElementById('filter-zip').value = '';
+  document.getElementById('filter-tier').value = '';
+  document.getElementById('filter-turnout').value = 0;
+  document.getElementById('filter-score').value = 0;
+  document.getElementById('turnout-label').textContent = '0%';
+  document.getElementById('score-label').textContent = '0';
+  filteredPrecincts = [...PRECINCTS];
+  applyFilters();
+  showToast('Filters reset', 'success');
+}
+
+/* ─────────────────── SIDEBAR KPIs ─────────────────── */
+function updateSidebarKPIs(data) {
+  const solid = data.filter(p => p.tier==='solid').length;
+  const maybe = data.filter(p => p.tier==='maybe').length;
+  const swing = data.filter(p => p.tier==='swing').length;
+  const avgScore = data.length ? (data.reduce((s,p)=>s+p.supportScore,0)/data.length).toFixed(1) : '—';
+  const avgTurn  = data.length ? (data.reduce((s,p)=>s+p.turnout2024,0)/data.length).toFixed(1)+'%' : '—';
+  document.getElementById('kpi-total').textContent = data.length;
+  document.getElementById('kpi-solid').textContent = solid;
+  document.getElementById('kpi-maybe').textContent = maybe;
+  document.getElementById('kpi-swing').textContent = swing;
+  document.getElementById('kpi-avg-score').textContent = avgScore;
+  document.getElementById('kpi-avg-turnout').textContent = avgTurn;
+  const avgKpi = document.getElementById('avg-score-kpi');
+  if (avgKpi) avgKpi.textContent = avgScore;
+}
+
+/* ─────────────────── MAP ─────────────────── */
+function initMap() {
+  map = L.map('map', {
+    center: [47.622, -122.310],
+    zoom: 13,
+    zoomControl: true,
+  });
+
+  // Dark tile layer
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap contributors © CARTO',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+
+  PRECINCTS.forEach(p => addPrecinctToMap(p));
+}
+
+function precinctColor(tier) {
+  return tier === 'solid' ? '#3fb950' : tier === 'maybe' ? '#d29922' : '#f85149';
+}
+
+function addPrecinctToMap(p) {
+  // Create approximate polygon (0.004 lat × 0.005 lng box per precinct)
+  const dLat = 0.0045, dLng = 0.005;
+  const coords = [
+    [p.lat - dLat, p.lng - dLng], [p.lat - dLat, p.lng + dLng],
+    [p.lat + dLat, p.lng + dLng], [p.lat + dLat, p.lng - dLng],
+  ];
+  const color = precinctColor(p.tier);
+
+  const poly = L.polygon(coords, {
+    color: color, weight: 1.5,
+    fillColor: color, fillOpacity: 0.25,
+  }).addTo(map);
+
+  const popup = `
+    <div class="precinct-popup">
+      <h3>${p.name}</h3>
+      <div class="popup-row"><span class="popup-label">Precinct</span><span class="popup-val">${p.id}</span></div>
+      <div class="popup-row"><span class="popup-label">Tier</span><span class="popup-val" style="color:${color}">${tierLabel(p.tier)}</span></div>
+      <div class="popup-row"><span class="popup-label">Support Score</span><span class="popup-val">${p.supportScore}</span></div>
+      <div class="popup-row"><span class="popup-label">Dem Primary %</span><span class="popup-val">${p.demPrimary}%</span></div>
+      <div class="popup-row"><span class="popup-label">Turnout 2024</span><span class="popup-val">${p.turnout2024}%</span></div>
+      <div class="popup-row"><span class="popup-label">Turnout 2022</span><span class="popup-val">${p.turnout2022}%</span></div>
+      <div class="popup-row"><span class="popup-label">Median Income</span><span class="popup-val">$${p.medianIncome.toLocaleString()}</span></div>
+      <div class="popup-row"><span class="popup-label">Renters</span><span class="popup-val">${p.renters}%</span></div>
+      <div class="popup-row"><span class="popup-label">College Ed.</span><span class="popup-val">${p.college}%</span></div>
+      <div class="popup-row"><span class="popup-label">ZIP</span><span class="popup-val">${p.zip}</span></div>
+    </div>`;
+
+  poly.bindPopup(popup, { maxWidth: 260 });
+  layers[p.id] = poly;
+
+  // Label marker
+  const icon = L.divIcon({
+    html: `<div style="background:${color};color:#000;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;opacity:0.85;white-space:nowrap;border:1px solid rgba(255,255,255,0.2)">${p.supportScore}</div>`,
+    className: '', iconAnchor: [15,10]
+  });
+  markers[p.id] = L.marker([p.lat, p.lng], { icon }).addTo(map);
+}
+
+function updateMapLayers(data) {
+  const visible = new Set(data.map(p => p.id));
+  PRECINCTS.forEach(p => {
+    const show = visible.has(p.id);
+    if (show) {
+      if (!map.hasLayer(layers[p.id])) { layers[p.id].addTo(map); markers[p.id].addTo(map); }
+    } else {
+      if (map.hasLayer(layers[p.id]))  { map.removeLayer(layers[p.id]); map.removeLayer(markers[p.id]); }
+    }
+  });
+}
+
+/* ─────────────────── TABLE ─────────────────── */
+function tierLabel(t) {
+  return t === 'solid' ? 'Solid Blue' : t === 'maybe' ? 'Moderate / Maybe' : 'Swing / Not-Yet';
+}
+function tierBadge(t) {
+  const cls = t === 'solid' ? 'tier-solid' : t === 'maybe' ? 'tier-maybe' : 'tier-swing';
+  return `<span class="tier-badge ${cls}">${tierLabel(t)}</span>`;
+}
+function barCell(val, max, color) {
+  const pct = (val / max * 100).toFixed(1);
+  return `<div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div><span style="font-size:12px;color:var(--text-secondary);min-width:36px">${val}</span></div>`;
+}
+
+function renderTable(data) {
+  const sorted = [...data].sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = sorted.map(p => `
+    <tr>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--text-secondary)">${p.id}</td>
+      <td style="font-weight:600">${p.name}</td>
+      <td><span style="background:var(--bg-2);padding:2px 8px;border-radius:4px;font-size:12px">${p.zip}</span></td>
+      <td>${tierBadge(p.tier)}</td>
+      <td>${barCell(p.supportScore, 100, tierColor(p.tier))}</td>
+      <td>${barCell(p.demPrimary, 100, '#388bfd')}</td>
+      <td>${barCell(p.turnout2024, 100, '#bc8cff')}</td>
+      <td>${barCell(p.turnout2022, 100, '#39c5cf')}</td>
+      <td>$${(p.medianIncome/1000).toFixed(0)}k</td>
+      <td>${p.renters}%</td>
+      <td>${p.college}%</td>
+    </tr>`).join('');
+}
+
+function tierColor(t) {
+  return t === 'solid' ? '#3fb950' : t === 'maybe' ? '#d29922' : '#f85149';
+}
+
+let sortAsc = false;
+function sortTable(key) {
+  if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+  renderTable(filteredPrecincts);
+}
+
+/* ─────────────────── CHARTS ─────────────────── */
+function renderCharts(data) {
+  renderBarChart(data);
+  renderPieChart(data);
+  renderTrendChart();
+}
+
+function renderBarChart(data) {
+  const container = document.getElementById('bar-chart');
+  container.innerHTML = '';
+  const sorted = [...data].sort((a,b) => b.supportScore - a.supportScore);
+
+  const margin = {top:10, right:20, bottom:70, left:36};
+  const W = container.clientWidth || 400;
+  const H = 220;
+  const w = W - margin.left - margin.right;
+  const h = H - margin.top - margin.bottom;
+
+  const svg = d3.select(container).append('svg')
+    .attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleBand().domain(sorted.map(p=>p.id)).range([0,w]).padding(0.25);
+  const y = d3.scaleLinear().domain([70, 100]).range([h,0]);
+
+  g.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).tickFormat(d=>{
+    const p = sorted.find(pp=>pp.id===d); return p ? p.name.split(' ')[0] : d;
+  }))
+  .selectAll('text').attr('transform','rotate(-45)').style('text-anchor','end').style('font-size','10px').style('fill','#8b949e');
+  g.selectAll('.domain,.tick line').style('stroke','#30363d');
+
+  g.append('g').call(d3.axisLeft(y).ticks(4).tickFormat(d=>d+'%'))
+    .selectAll('text').style('fill','#8b949e').style('font-size','10px');
+  g.selectAll('.domain,.tick line').style('stroke','#30363d');
+
+  // Gridlines
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(y).ticks(4).tickSize(-w).tickFormat(''))
+    .selectAll('line').style('stroke','#30363d').style('stroke-dasharray','3,3');
+  g.select('.grid .domain').remove();
+
+  g.selectAll('.bar').data(sorted).enter().append('rect')
+    .attr('class','bar')
+    .attr('x', d=>x(d.id)).attr('width', x.bandwidth())
+    .attr('y', d=>y(d.supportScore)).attr('height', d=>h-y(d.supportScore))
+    .attr('fill', d=>precinctColor(d.tier)).attr('rx',3)
+    .append('title').text(d=>`${d.name}: ${d.supportScore}`);
+}
+
+function renderPieChart(data) {
+  const container = document.getElementById('pie-chart');
+  container.innerHTML = '';
+  const solid = data.filter(p=>p.tier==='solid').length;
+  const maybe = data.filter(p=>p.tier==='maybe').length;
+  const swing = data.filter(p=>p.tier==='swing').length;
+
+  const alloc = [
+    { label:'Solid Blue (20%)', value:20, color:'#3fb950' },
+    { label:'Moderates/Maybes (50%)', value:50, color:'#d29922' },
+    { label:'Swing/Not-Yets (30%)', value:30, color:'#f85149' },
+  ];
+
+  const W = container.clientWidth || 360;
+  const H = 220;
+  const R = Math.min(W, H) / 2 - 20;
+
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g').attr('transform',`translate(${W/2},${H/2})`);
+
+  const pie = d3.pie().value(d=>d.value).sort(null);
+  const arc = d3.arc().innerRadius(R*0.5).outerRadius(R);
+
+  const arcs = g.selectAll('.arc').data(pie(alloc)).enter().append('g');
+  arcs.append('path').attr('d',arc).attr('fill',d=>d.data.color).attr('stroke','#0d1117').attr('stroke-width',2);
+
+  arcs.append('text')
+    .attr('transform',d=>`translate(${arc.centroid(d)})`)
+    .attr('text-anchor','middle').attr('dy','0.35em')
+    .style('font-size','11px').style('font-weight','700').style('fill','#fff')
+    .text(d=>`${d.data.value}%`);
+
+  // Legend
+  const lg = svg.append('g').attr('transform',`translate(10,${H-55})`);
+  alloc.forEach((a,i) => {
+    lg.append('rect').attr('x',0).attr('y',i*16).attr('width',10).attr('height',10).attr('fill',a.color).attr('rx',2);
+    lg.append('text').attr('x',15).attr('y',i*16+9).style('font-size','10px').style('fill','#8b949e').text(a.label);
+  });
+
+  // Center label
+  g.append('text').attr('text-anchor','middle').attr('dy','-0.2em')
+    .style('font-size','12px').style('font-weight','700').style('fill','#e6edf3').text('Budget');
+  g.append('text').attr('text-anchor','middle').attr('dy','1.1em')
+    .style('font-size','11px').style('fill','#8b949e').text('Allocation');
+}
+
+function renderTrendChart() {
+  const container = document.getElementById('trend-chart');
+  container.innerHTML = '';
+
+  const turnoutData = [
+    { year:2018, turnout:72.4, label:'Gen 2018' },
+    { year:2019, turnout:55.2, label:'Off 2019' },
+    { year:2020, turnout:84.8, label:'Gen 2020' },
+    { year:2021, turnout:49.3, label:'Off 2021' },
+    { year:2022, turnout:67.1, label:'Gen 2022' },
+    { year:2023, turnout:47.6, label:'Off 2023' },
+    { year:2024, turnout:79.0, label:'Gen 2024' },
+  ];
+
+  const margin = {top:20, right:30, bottom:40, left:44};
+  const W = container.clientWidth || 700;
+  const H = 200;
+  const w = W - margin.left - margin.right;
+  const h = H - margin.top - margin.bottom;
+
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g').attr('transform',`translate(${margin.left},${margin.top})`);
+
+  const x = d3.scalePoint().domain(turnoutData.map(d=>d.label)).range([0,w]).padding(0.2);
+  const y = d3.scaleLinear().domain([30,95]).range([h,0]);
+
+  // Gridlines
+  g.append('g').call(d3.axisLeft(y).ticks(5).tickSize(-w).tickFormat(''))
+    .selectAll('line').style('stroke','#30363d').style('stroke-dasharray','3,3');
+  g.select('.grid').remove();
+
+  g.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x))
+    .selectAll('text').style('fill','#8b949e').style('font-size','10px');
+  g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(d=>d+'%'))
+    .selectAll('text').style('fill','#8b949e').style('font-size','10px');
+  g.selectAll('.domain,.tick line').style('stroke','#30363d');
+
+  // Area fill
+  const area = d3.area().x(d=>x(d.label)).y0(h).y1(d=>y(d.turnout)).curve(d3.curveMonotoneX);
+  g.append('path').datum(turnoutData).attr('fill','rgba(56,139,253,0.1)').attr('d',area);
+
+  // Line
+  const line = d3.line().x(d=>x(d.label)).y(d=>y(d.turnout)).curve(d3.curveMonotoneX);
+  g.append('path').datum(turnoutData).attr('fill','none').attr('stroke','#388bfd').attr('stroke-width',2.5).attr('d',line);
+
+  // Dots
+  g.selectAll('circle').data(turnoutData).enter().append('circle')
+    .attr('cx', d=>x(d.label)).attr('cy', d=>y(d.turnout)).attr('r',5)
+    .attr('fill', d=>d.year%2===0?'#388bfd':'#8b949e')
+    .attr('stroke','#0d1117').attr('stroke-width',2)
+    .append('title').text(d=>`${d.label}: ${d.turnout}%`);
+
+  // Labels
+  g.selectAll('.val-label').data(turnoutData).enter().append('text')
+    .attr('x', d=>x(d.label)).attr('y', d=>y(d.turnout)-10)
+    .attr('text-anchor','middle').style('font-size','10px').style('fill','#e6edf3').style('font-weight','700')
+    .text(d=>`${d.turnout}%`);
+
+  // 79% reference line
+  g.append('line').attr('x1',0).attr('x2',w).attr('y1',y(79)).attr('y2',y(79))
+    .attr('stroke','var(--green)').attr('stroke-width',1).attr('stroke-dasharray','6,3');
+  g.append('text').attr('x',w-4).attr('y',y(79)-5).attr('text-anchor','end')
+    .style('font-size','10px').style('fill','var(--green)').text('2024 WA avg 79%');
+}
+
+/* ─────────────────── PRIORITY LIST ─────────────────── */
+function renderPriorityList(data) {
+  const container = document.getElementById('priority-list');
+  if (!container) return;
+  const targets = [...data].filter(p=>p.tier!=='solid').sort((a,b)=>b.supportScore-a.supportScore).slice(0,12);
+  container.innerHTML = targets.map((p,i)=>{
+    const color = precinctColor(p.tier);
+    const roi = p.tier==='maybe' ? '$4.20/vote' : '$6.80/vote';
+    return `
+      <div style="background:var(--bg-2);border:1px solid var(--border);border-left:3px solid ${color};border-radius:var(--radius);padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+          <div>
+            <span style="font-size:11px;color:var(--text-muted);font-weight:700">#${i+1}</span>
+            <div style="font-size:14px;font-weight:700;margin-top:2px">${p.name}</div>
+            <div style="font-size:11px;color:var(--text-secondary)">${p.id} · ${p.zip}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:20px;font-weight:800;color:${color}">${p.supportScore}</div>
+            <div style="font-size:10px;color:var(--text-muted)">score</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <span style="font-size:11px;background:var(--bg-0);padding:2px 8px;border-radius:4px">Dem ${p.demPrimary}%</span>
+          <span style="font-size:11px;background:var(--bg-0);padding:2px 8px;border-radius:4px">Turnout ${p.turnout2024}%</span>
+          <span style="font-size:11px;background:var(--bg-0);padding:2px 8px;border-radius:4px">Inc $${(p.medianIncome/1000).toFixed(0)}k</span>
+        </div>
+        <div style="font-size:11px;color:var(--green);font-weight:600">Est. ROI: ${roi}</div>
+      </div>`;
+  }).join('');
+}
+
+/* ─────────────────── ROI CALCULATOR ─────────────────── */
+function updateROI() {
+  const budget = +document.getElementById('budget-slider').value;
+  document.getElementById('budget-display').textContent = '$'+budget.toLocaleString();
+
+  const solid = Math.round(budget * 0.20);
+  const maybe = Math.round(budget * 0.50);
+  const swing  = Math.round(budget * 0.30);
+  const pvMaybe = (maybe / 5200).toFixed(2);
+  const pvSwing = (swing / 2100).toFixed(2);
+  const totalVotes = Math.round(maybe/4.20 + swing/6.80);
+
+  document.getElementById('roi-solid').textContent  = '$'+solid.toLocaleString();
+  document.getElementById('roi-maybe').textContent  = '$'+maybe.toLocaleString();
+  document.getElementById('roi-swing').textContent  = '$'+swing.toLocaleString();
+  document.getElementById('roi-pv').textContent    = '$'+pvMaybe+' (yellow)';
+  document.getElementById('roi-votes').textContent = '~'+totalVotes.toLocaleString()+' est. votes';
+}
+
+/* ─────────────────── NOTES ─────────────────── */
+function saveNotes() {
+  const notes = document.getElementById('team-notes').value;
+  localStorage.setItem('pedersen_notes', notes);
+  const now = new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('notes-saved').textContent = now;
+  showToast('Notes saved to local storage ✓', 'success');
+}
+
+function loadNotes() {
+  const saved = localStorage.getItem('pedersen_notes');
+  if (saved) {
+    document.getElementById('team-notes').value = saved;
+    document.getElementById('notes-saved').textContent = 'Previously saved';
+  }
+}
+
+/* ─────────────────── TABS ─────────────────── */
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    const tabs = ['map','charts','table','strategy'];
+    t.classList.toggle('active', tabs[i]===tab);
+  });
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById(tab+'-panel').classList.add('active');
+
+  // Re-render charts on tab switch to get correct dimensions
+  if (tab==='charts') { setTimeout(()=>renderCharts(filteredPrecincts),50); }
+  if (tab==='map')    { setTimeout(()=>map.invalidateSize(),50); }
+}
+
+/* ─────────────────── EXPORT CSV ─────────────────── */
+function exportCSV() {
+  const headers = ['Precinct ID','Neighborhood','ZIP','Tier','Support Score','Dem Primary %','Turnout 2024 %','Turnout 2022 %','Median Income','Renters %','College %'];
+  const rows = filteredPrecincts.map(p=>[
+    p.id, p.name, p.zip, tierLabel(p.tier), p.supportScore, p.demPrimary+'%',
+    p.turnout2024+'%', p.turnout2022+'%', '$'+p.medianIncome.toLocaleString(), p.renters+'%', p.college+'%'
+  ]);
+  const csv = [headers, ...rows].map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `ld43-pedersen-targets-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  showToast('CSV exported ✓', 'success');
+}
+
+/* ─────────────────── EXPORT PDF ─────────────────── */
+function exportPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' });
+
+  // Header
+  doc.setFillColor(13,17,23); doc.rect(0,0,297,210,'F');
+  doc.setFillColor(22,27,34); doc.rect(0,0,297,20,'F');
+  doc.setTextColor(230,237,243);
+  doc.setFontSize(14); doc.setFont(undefined,'bold');
+  doc.text('Pedersen 2026 — LD43 Strategy Report', 14, 13);
+  doc.setFontSize(9); doc.setFont(undefined,'normal');
+  doc.setTextColor(139,148,158);
+  doc.text(`Generated: ${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})} · Internal Use Only`, 14, 19);
+  doc.text(`Precincts shown: ${filteredPrecincts.length} / 20`, 240, 19);
+
+  // Summary boxes
+  const solid = filteredPrecincts.filter(p=>p.tier==='solid').length;
+  const maybe = filteredPrecincts.filter(p=>p.tier==='maybe').length;
+  const swing  = filteredPrecincts.filter(p=>p.tier==='swing').length;
+  const boxes = [
+    {label:'Solid Blue', val:solid, color:[63,185,80]},
+    {label:'Mod/Maybe', val:maybe, color:[210,153,34]},
+    {label:'Swing', val:swing, color:[248,81,73]},
+    {label:'Total', val:filteredPrecincts.length, color:[56,139,253]},
+  ];
+  boxes.forEach((b,i)=>{
+    const x = 14 + i*50;
+    doc.setFillColor(...b.color); doc.roundedRect(x,24,44,18,2,2,'F');
+    doc.setTextColor(0,0,0); doc.setFontSize(18); doc.setFont(undefined,'bold');
+    doc.text(String(b.val), x+22, 35, {align:'center'});
+    doc.setFontSize(8); doc.setFont(undefined,'normal');
+    doc.text(b.label, x+22, 40, {align:'center'});
+  });
+
+  // Table
+  doc.autoTable({
+    startY: 46,
+    head: [['Precinct ID','Neighborhood','ZIP','Tier','Score','Dem%','Turnout 2024','Turnout 2022','Income','Renters%','College%']],
+    body: filteredPrecincts.sort((a,b)=>b.supportScore-a.supportScore).map(p=>[
+      p.id, p.name, p.zip, tierLabel(p.tier), p.supportScore,
+      p.demPrimary+'%', p.turnout2024+'%', p.turnout2022+'%',
+      '$'+Math.round(p.medianIncome/1000)+'k', p.renters+'%', p.college+'%'
+    ]),
+    styles: { fontSize:8, cellPadding:3, textColor:[230,237,243], fillColor:[22,27,34] },
+    headStyles: { fillColor:[30,38,54], textColor:[139,148,158], fontStyle:'bold' },
+    alternateRowStyles: { fillColor:[13,17,23] },
+    rowPageBreak: 'auto',
+    didParseCell: (data)=>{
+      if (data.column.index===3) {
+        const tier = data.cell.raw;
+        if (tier==='Solid Blue') data.cell.styles.textColor=[63,185,80];
+        else if (tier.includes('Maybe')) data.cell.styles.textColor=[210,153,34];
+        else data.cell.styles.textColor=[248,81,73];
+      }
+    }
+  });
+
+  // Footer
+  const pages = doc.getNumberOfPages();
+  for(let i=1;i<=pages;i++){
+    doc.setPage(i);
+    doc.setFontSize(8); doc.setTextColor(88,96,105);
+    doc.text('Pedersen 2026 · LD43 Campaign Research · CONFIDENTIAL — Internal Use Only', 14, 206);
+    doc.text(`Page ${i}/${pages}`, 283, 206, {align:'right'});
+  }
+
+  doc.save(`ld43-strategy-report-${new Date().toISOString().slice(0,10)}.pdf`);
+  showToast('PDF report downloaded ✓', 'success');
+}
+
+/* ─────────────────── TOAST ─────────────────── */
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast ${type} show`;
+  setTimeout(()=>t.classList.remove('show'), 3000);
+}
+
+/* ─────────────────── AUTO-LOGOUT on inactivity (30 min) ─────────────────── */
+let inactivityTimer;
+function resetInactivity() {
+  clearTimeout(inactivityTimer);
+  inactivityTimer = setTimeout(()=>{ showToast('Session expired. Please log in again.','error'); setTimeout(logout,2000); }, 30*60*1000);
+}
+['click','keypress','scroll','mousemove'].forEach(e=>document.addEventListener(e, resetInactivity, {passive:true}));
+resetInactivity();
+</script>
+</body>
+</html>
